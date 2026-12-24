@@ -11,6 +11,7 @@
 #include <QVariant>
 
 #include <algorithm>
+#include <limits>
 
 #include "core/storage/AppPaths.h"
 #include "core/storage/BlockTemplateLoader.h"
@@ -43,19 +44,50 @@ QString BlockRepository::connectionNameForYear(int year) const {
   return m_connectionPrefix + QString::number(year);
 }
 
-void BlockRepository::closeAll() {
-  const QList<QString> connNames = m_yearConnections.values();
-  m_yearConnections.clear();
-  for (const QString &connName : connNames) {
-    if (QSqlDatabase::contains(connName)) {
+void BlockRepository::closeYearDatabase(int year) {
+  const QString connName = m_yearConnections.take(year);
+  if (connName.isEmpty() || !QSqlDatabase::contains(connName)) {
+    return;
+  }
+  {
+    QSqlDatabase db = QSqlDatabase::database(connName, false);
+    if (db.isOpen()) {
       {
-        QSqlDatabase db = QSqlDatabase::database(connName, false);
-        if (db.isOpen()) {
-          db.close();
-        }
+        QSqlQuery q(db);
+        q.exec(QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE);"));
+        q.finish();
       }
-      QSqlDatabase::removeDatabase(connName);
+      db.close();
     }
+  }
+  QSqlDatabase::removeDatabase(connName);
+}
+
+void BlockRepository::closeYearsExcept(const QSet<int> &activeYears) {
+  const QList<int> openYearList = m_yearConnections.keys();
+  for (int year : openYearList) {
+    if (!activeYears.contains(year)) {
+      closeYearDatabase(year);
+    }
+  }
+}
+
+QSet<int> BlockRepository::openYears() const {
+  QSet<int> years;
+  years.reserve(m_yearConnections.size());
+  for (auto it = m_yearConnections.constBegin();
+       it != m_yearConnections.constEnd(); ++it) {
+    if (!it.value().isEmpty() && QSqlDatabase::contains(it.value())) {
+      years.insert(it.key());
+    }
+  }
+  return years;
+}
+
+void BlockRepository::closeAll() {
+  const QList<int> years = m_yearConnections.keys();
+  for (int year : years) {
+    closeYearDatabase(year);
   }
 }
 
@@ -458,6 +490,48 @@ QVector<ScheduleBlock> BlockRepository::loadDayRange(const QDate &date,
 }
 
 QVector<ScheduleBlock>
+BlockRepository::loadTemplateBlocksCached(const QDate &date) {
+  const int weekday = AppPaths::weekdayNumberSundayFirst(date);
+  const QString candidatePath =
+      BlockTemplateLoader::resolveTemplatePathForDate(m_dataDir, date);
+
+  qint64 mtimeMs = -1;
+  qint64 sizeBytes = -1;
+  if (!candidatePath.isEmpty()) {
+    const QFileInfo fi(candidatePath);
+    if (fi.exists()) {
+      mtimeMs = fi.lastModified().toMSecsSinceEpoch();
+      sizeBytes = fi.size();
+    }
+  }
+
+  auto it = m_templateCacheByWeekday.find(weekday);
+  if (it != m_templateCacheByWeekday.end() && it->valid &&
+      it->filePath == candidatePath && it->lastModifiedMs == mtimeMs &&
+      it->fileSize == sizeBytes) {
+    return BlockTemplateLoader::instantiateTemplateForDate(it->blueprint, date);
+  }
+
+  QVector<ScheduleBlock> loaded =
+      BlockTemplateLoader::loadTemplateForDate(m_dataDir, date);
+  CachedTemplate entry;
+  entry.filePath = candidatePath;
+  entry.lastModifiedMs = mtimeMs;
+  entry.fileSize = sizeBytes;
+  entry.blueprint = loaded;
+  entry.valid = true;
+  m_templateCacheByWeekday.insert(weekday, std::move(entry));
+
+  for (ScheduleBlock &b : loaded) {
+    b.date = date;
+    if (b.id.isNull()) {
+      b.id = QUuid::createUuid();
+    }
+  }
+  return loaded;
+}
+
+QVector<ScheduleBlock>
 BlockRepository::loadOrCreateDay(const QDate &date,
                                  bool *createdFromTemplate) {
   if (createdFromTemplate) {
@@ -472,14 +546,7 @@ BlockRepository::loadOrCreateDay(const QDate &date,
     return existing;
   }
 
-  QVector<ScheduleBlock> generated =
-      BlockTemplateLoader::loadTemplateForDate(m_dataDir, date);
-  for (ScheduleBlock &b : generated) {
-    b.date = date;
-    if (b.id.isNull()) {
-      b.id = QUuid::createUuid();
-    }
-  }
+  QVector<ScheduleBlock> generated = loadTemplateBlocksCached(date);
 
   if (!saveBlocksForYear(date.year(), generated, true)) {
     return generated;
@@ -536,14 +603,7 @@ BlockRepository::loadDayFromTime(const QDate &date,
   }
 
   // Day does not exist yet: generate from template, persist, and slice ongoing+future.
-  QVector<ScheduleBlock> generated =
-      BlockTemplateLoader::loadTemplateForDate(m_dataDir, date);
-  for (ScheduleBlock &b : generated) {
-    b.date = date;
-    if (b.id.isNull()) {
-      b.id = QUuid::createUuid();
-    }
-  }
+  QVector<ScheduleBlock> generated = loadTemplateBlocksCached(date);
   saveBlocksForYear(date.year(), generated, true);
 
   if (generated.isEmpty()) {
@@ -560,6 +620,229 @@ BlockRepository::loadDayFromTime(const QDate &date,
   }
 
   return (startIdx > 0) ? generated.mid(startIdx) : generated;
+}
+
+QVector<BlockRepository::TimelineSlot>
+BlockRepository::resolveDayTimelineFrom(const QDate &date,
+                                        const QString &minBlockTime) {
+  QVector<TimelineSlot> timelineSlots;
+  if (!date.isValid()) {
+    return timelineSlots;
+  }
+
+  QVector<ScheduleBlock> dbBlocks = loadDayRange(date, minBlockTime, false);
+  if (!m_lastError.isEmpty()) {
+    return timelineSlots;
+  }
+
+  QSet<QString> existingTimes;
+  existingTimes.reserve(dbBlocks.size());
+  timelineSlots.reserve(dbBlocks.size() + 48);
+
+  for (ScheduleBlock &b : dbBlocks) {
+    existingTimes.insert(b.time);
+    timelineSlots.append(TimelineSlot{std::move(b), true});
+  }
+
+  QVector<ScheduleBlock> templateBlocks = loadTemplateBlocksCached(date);
+  for (ScheduleBlock &tpl : templateBlocks) {
+    if (!minBlockTime.isEmpty() && tpl.time < minBlockTime) {
+      continue;
+    }
+    if (existingTimes.contains(tpl.time)) {
+      continue;
+    }
+    timelineSlots.append(TimelineSlot{std::move(tpl), false});
+  }
+
+  std::stable_sort(timelineSlots.begin(), timelineSlots.end(),
+                   [](const TimelineSlot &a, const TimelineSlot &b) {
+                     return a.block.time < b.block.time;
+                   });
+  return timelineSlots;
+}
+
+QVector<BlockRepository::TimelineSlot>
+BlockRepository::resolveDayTimeline(const QDate &date) {
+  return resolveDayTimelineFrom(date, QString());
+}
+
+QVector<ScheduleBlock> BlockRepository::collectAndPersistWindow(
+    QDate curDate, QVector<TimelineSlot> curTimeline, int startIdx, int count,
+    std::optional<QVector<TimelineSlot>> preloadedNextDay) {
+  QVector<ScheduleBlock> result;
+  if (count <= 0) {
+    return result;
+  }
+  result.reserve(count);
+
+  QHash<int, QVector<ScheduleBlock>> toPersistByYear;
+  int idx = qMax(0, startIdx);
+  int daysChecked = 0;
+  const int maxDays = count + 7;
+
+  while (result.size() < count && daysChecked < maxDays) {
+    while (idx < curTimeline.size() && result.size() < count) {
+      const TimelineSlot &slot = curTimeline.at(idx);
+      result.append(slot.block);
+      if (!slot.existsInDb && slot.block.date.isValid()) {
+        toPersistByYear[slot.block.date.year()].append(slot.block);
+      }
+      ++idx;
+    }
+
+    if (result.size() < count) {
+      curDate = curDate.addDays(1);
+      if (daysChecked == 0 && preloadedNextDay.has_value()) {
+        curTimeline = std::move(*preloadedNextDay);
+        preloadedNextDay.reset();
+      } else {
+        curTimeline = resolveDayTimeline(curDate);
+        if (!m_lastError.isEmpty()) {
+          return {};
+        }
+      }
+      ++daysChecked;
+      idx = 0;
+    }
+  }
+
+  for (auto it = toPersistByYear.constBegin(); it != toPersistByYear.constEnd();
+       ++it) {
+    if (!saveBlocksForYear(it.key(), it.value(), true)) {
+      return {};
+    }
+  }
+
+  return result;
+}
+
+QVector<ScheduleBlock>
+BlockRepository::loadBlocksWindow(const QDate &date, const QTime &referenceTime,
+                                  int count, BlockTimeMatchMode matchMode) {
+  m_lastError.clear();
+  if (!date.isValid()) {
+    return {};
+  }
+
+  const int targetCount = qMax(1, count);
+  const QTime refTime = referenceTime.isValid() ? referenceTime : QTime(0, 0);
+
+  QVector<TimelineSlot> timeline = resolveDayTimeline(date);
+  if (!m_lastError.isEmpty()) {
+    return {};
+  }
+
+  if (matchMode == BlockTimeMatchMode::OngoingOrFirst) {
+    int startIdx = 0;
+    for (int i = 0; i < timeline.size(); ++i) {
+      const QTime blockTime =
+          QTime::fromString(timeline.at(i).block.time, QStringLiteral("HH:mm"));
+      if (blockTime.isValid() && blockTime <= refTime) {
+        startIdx = i;
+      }
+    }
+    return collectAndPersistWindow(date, std::move(timeline), startIdx,
+                                   targetCount);
+  }
+
+  // BlockTimeMatchMode::Closest (DST-independent seconds since midnight)
+  const qint64 targetSec = QTime(0, 0).secsTo(refTime);
+  qint64 bestDistSec = std::numeric_limits<qint64>::max();
+  qint64 bestCandidateSec = -1;
+  int bestIdx = 0;
+  bool hasBest = false;
+  bool pickNextDayFirst = false;
+
+  for (int i = 0; i < timeline.size(); ++i) {
+    const QTime blockTime =
+        QTime::fromString(timeline.at(i).block.time, QStringLiteral("HH:mm"));
+    if (!blockTime.isValid()) {
+      continue;
+    }
+    const qint64 candSec = QTime(0, 0).secsTo(blockTime);
+    const qint64 distSec = qAbs(candSec - targetSec);
+    if (!hasBest || distSec < bestDistSec ||
+        (distSec == bestDistSec && candSec >= targetSec &&
+         bestCandidateSec < targetSec)) {
+      hasBest = true;
+      bestDistSec = distSec;
+      bestCandidateSec = candSec;
+      bestIdx = i;
+      pickNextDayFirst = false;
+    }
+  }
+
+  const qint64 secsToNextMidnight = 86400 - targetSec;
+  std::optional<QVector<TimelineSlot>> preloadedNextDay;
+  if (!hasBest || secsToNextMidnight <= bestDistSec) {
+    const QDate nextDate = date.addDays(1);
+    QVector<TimelineSlot> nextTimeline = resolveDayTimeline(nextDate);
+    if (!m_lastError.isEmpty()) {
+      return {};
+    }
+    if (!nextTimeline.isEmpty()) {
+      const QTime firstNextTime = QTime::fromString(
+          nextTimeline.first().block.time, QStringLiteral("HH:mm"));
+      if (firstNextTime.isValid()) {
+        const qint64 candSec = 86400 + QTime(0, 0).secsTo(firstNextTime);
+        const qint64 distSec = qAbs(candSec - targetSec);
+        if (!hasBest || distSec < bestDistSec ||
+            (distSec == bestDistSec && candSec >= targetSec)) {
+          pickNextDayFirst = true;
+        }
+      }
+    }
+
+    if (pickNextDayFirst) {
+      return collectAndPersistWindow(nextDate, std::move(nextTimeline), 0,
+                                     targetCount);
+    }
+    preloadedNextDay = std::move(nextTimeline);
+  }
+
+  return collectAndPersistWindow(date, std::move(timeline), bestIdx,
+                                 targetCount, std::move(preloadedNextDay));
+}
+
+QVector<ScheduleBlock>
+BlockRepository::loadNextBlocksAfter(const QDate &afterDate,
+                                     const QString &afterTime,
+                                     const QUuid &afterBlockId, int count) {
+  m_lastError.clear();
+  if (!afterDate.isValid() || count <= 0) {
+    return {};
+  }
+
+  QVector<TimelineSlot> timeline =
+      resolveDayTimelineFrom(afterDate, afterTime);
+  if (!m_lastError.isEmpty()) {
+    return {};
+  }
+
+  int startIdx = timeline.size();
+  bool foundAnchor = false;
+  if (!afterBlockId.isNull()) {
+    for (int i = 0; i < timeline.size(); ++i) {
+      if (timeline.at(i).block.id == afterBlockId) {
+        startIdx = i + 1;
+        foundAnchor = true;
+        break;
+      }
+    }
+  }
+
+  if (!foundAnchor) {
+    for (int i = 0; i < timeline.size(); ++i) {
+      if (timeline.at(i).block.time > afterTime) {
+        startIdx = i;
+        break;
+      }
+    }
+  }
+
+  return collectAndPersistWindow(afterDate, std::move(timeline), startIdx,
+                                 count);
 }
 
 bool BlockRepository::saveDay(const QDate &date,

@@ -23,6 +23,8 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     cartwall/CartWallTableModel.cpp
     cartwall/CartWallTableModel.h
 
+    playlist/MediaDurationProber.cpp
+    playlist/MediaDurationProber.h
     playlist/PlaylistManager.cpp
     playlist/PlaylistManager.h
     playlist/PlaylistListModel.cpp
@@ -37,6 +39,8 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     storage/BlockModels.h
     storage/BlockRepository.cpp
     storage/BlockRepository.h
+    storage/BlockStorageWorker.cpp
+    storage/BlockStorageWorker.h
     storage/BlockTemplateLoader.cpp
     storage/BlockTemplateLoader.h
     storage/DataBootstrap.cpp

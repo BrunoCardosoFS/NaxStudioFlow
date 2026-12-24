@@ -19,6 +19,12 @@ public:
   loadTemplateForDate(const QString &dataDir, const QDate &date,
                       QString *usedTemplatePath = nullptr);
 
+  static QString resolveTemplatePathForDate(const QString &dataDir,
+                                            const QDate &date);
+  static QVector<ScheduleBlock>
+  instantiateTemplateForDate(const QVector<ScheduleBlock> &blueprint,
+                             const QDate &date);
+
   static bool loadTemplateFile(const QString &filePath, const QDate &date,
                                QVector<ScheduleBlock> &outBlocks,
                                QString *errorMessage = nullptr);

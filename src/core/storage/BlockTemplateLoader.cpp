@@ -1,6 +1,7 @@
 #include "core/storage/BlockTemplateLoader.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -260,4 +261,35 @@ BlockTemplateLoader::loadTemplateForDate(const QString &dataDir,
   }
 
   return generateDefaultHalfHourBlocks(date);
+}
+
+QString BlockTemplateLoader::resolveTemplatePathForDate(const QString &dataDir,
+                                                          const QDate &date) {
+  const int weekday = AppPaths::weekdayNumberSundayFirst(date);
+  const QString weekdayPath =
+      AppPaths::weekdayBlockTemplatePath(dataDir, weekday);
+  if (QFileInfo::exists(weekdayPath)) {
+    return weekdayPath;
+  }
+  const QString defaultPath = AppPaths::defaultBlockTemplatePath(dataDir);
+  if (QFileInfo::exists(defaultPath)) {
+    return defaultPath;
+  }
+  return QString();
+}
+
+QVector<ScheduleBlock> BlockTemplateLoader::instantiateTemplateForDate(
+    const QVector<ScheduleBlock> &blueprint, const QDate &date) {
+  QVector<ScheduleBlock> result = blueprint;
+  for (ScheduleBlock &block : result) {
+    block.date = date;
+    block.id = QUuid::createUuid();
+    for (BlockInsertionRecord &rec : block.commercialItems) {
+      rec.id = QUuid::createUuid();
+    }
+    for (BlockInsertionRecord &rec : block.musicItems) {
+      rec.id = QUuid::createUuid();
+    }
+  }
+  return result;
 }
