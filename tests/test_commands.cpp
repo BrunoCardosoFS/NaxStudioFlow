@@ -657,6 +657,7 @@ void TestCommands::testCatalogDragDropToPlaylistAndCartWallRejection() {
 
 void TestCommands::testPlaylistModelCommandMetadataCalculationsAndLocking() {
   PlaylistListModel model;
+  model.setClockProvider([]() { return QTime(14, 0, 0); });
   model.clear();
   model.addItem(makeBlockMarker(QStringLiteral("14:00"), QStringLiteral("Show")));
   model.addItem(makeStartMarker(BlockType::Music));

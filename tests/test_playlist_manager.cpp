@@ -313,6 +313,7 @@ private slots:
   void testDelegatePaintsMixingStateAndMixMarkers();
   void testLongMixStartOnM3StartsBeforeShortM2AndSyncsMixPoints();
   void testPendingOverlayCancelledByStopAndManualNext();
+  void testEstimatedTimeUsesRealClockAndUpdatesPerSecond();
 };
 
 void TestPlaylistManager::initTestCase() {
@@ -895,6 +896,7 @@ void TestPlaylistManager::testMissingFileErrorSkipsGracefully() {
 
 void TestPlaylistManager::testPlaylistListModelEstimatedTimeWithMixPoints() {
   PlaylistListModel model;
+  model.setClockProvider([]() { return QTime(14, 0, 0); });
   model.clear();
 
   model.addItem(makeBlockMarker("14:00", "Mix Schedule"));
@@ -925,6 +927,7 @@ void TestPlaylistManager::testPlaylistListModelEstimatedTimeWithMixPoints() {
 
 void TestPlaylistManager::testInsertCatalogItemAndMarkerBoundaries() {
   PlaylistListModel model;
+  model.setClockProvider([]() { return QTime(14, 0, 0); });
   model.clear();
 
   // Row 0: BlockMarker("14:00"), Row 1: Start(Comm), Row 2: End(Comm),
@@ -982,6 +985,7 @@ void TestPlaylistManager::testRealAudioDurationProbeFromWavFile() {
   QVERIFY(writeTestWavFile(wavPath, 2400));
 
   PlaylistListModel model;
+  model.setClockProvider([]() { return QTime(16, 0, 0); });
   model.clear();
 
   model.addItem(makeBlockMarker("16:00", "Probe Test"));
@@ -1786,6 +1790,89 @@ void TestPlaylistManager::testPendingOverlayCancelledByStopAndManualNext() {
 
   manager.stop();
   QCOMPARE(manager.status(), PlaylistStatus::Stopped);
+}
+
+void TestPlaylistManager::testEstimatedTimeUsesRealClockAndUpdatesPerSecond() {
+  QTime fakeNow(10, 15, 30);
+  FakeAudioRegistry registry;
+  std::array<FakePlayerManager *, 3> fakes = {new FakePlayerManager(&registry),
+                                              new FakePlayerManager(&registry),
+                                              new FakePlayerManager(&registry)};
+  PlaylistManager manager({fakes[0], fakes[1], fakes[2]});
+  PlaylistListModel *model = manager.model();
+  model->setClockProvider([&fakeNow]() { return fakeNow; });
+
+  // Block 14:00 (2 tracks) + Block 14:30 (1 track) — real clock is 10:15:30
+  model->addItem(makeBlockMarker("14:00", "Bloco 1"));
+  model->addItem(makeStartMarker(BlockType::Music));
+  const auto t1 = makeMediaItem("T1", "C:/audio/t1.mp3", 10000, 0, 10000, 0,
+                                10000);
+  const auto t2 = makeMediaItem("T2", "C:/audio/t2.mp3", 15000, 0, 15000, 0,
+                                15000);
+  model->addItem(t1);
+  model->addItem(t2);
+  model->addItem(makeEndMarker(BlockType::Music));
+
+  model->addItem(makeBlockMarker("14:30", "Bloco 2"));
+  model->addItem(makeStartMarker(BlockType::Music));
+  const auto t3 = makeMediaItem("T3", "C:/audio/t3.mp3", 20000, 0, 20000, 0,
+                                20000);
+  model->addItem(t3);
+  model->addItem(makeEndMarker(BlockType::Music));
+
+  const int row1 = model->rowForUuid(t1.uuid);
+  const int row2 = model->rowForUuid(t2.uuid);
+  const int row3 = model->rowForUuid(t3.uuid);
+
+  // Starts at real clock 10:15:30 and accumulates continuously across blocks
+  QCOMPARE(model->itemAt(row1)->estimatedTime, QString("10:15:30"));
+  QCOMPARE(model->itemAt(row2)->estimatedTime, QString("10:15:40"));
+  QCOMPARE(model->itemAt(row3)->estimatedTime, QString("10:15:55"));
+
+  // While stopped, advancing the clock shifts estimatedTime each second and emits EstimatedTimeRole
+  QSignalSpy dataSpy(model, &QAbstractItemModel::dataChanged);
+  fakeNow = QTime(10, 15, 31);
+  model->refreshEstimatedTimes();
+  QCOMPARE(model->itemAt(row1)->estimatedTime, QString("10:15:31"));
+  QCOMPARE(model->itemAt(row2)->estimatedTime, QString("10:15:41"));
+  QCOMPARE(model->itemAt(row3)->estimatedTime, QString("10:15:56"));
+  QVERIFY(dataSpy.count() >= 1);
+  bool sawEstRole = false;
+  for (int i = 0; i < dataSpy.count(); ++i) {
+    if (dataSpy.at(i).at(2).value<QList<int>>().contains(EstimatedTimeRole)) {
+      sawEstRole = true;
+      break;
+    }
+  }
+  QVERIFY(sawEstRole);
+
+  // Start playback of t1 at 10:15:31 -> t1 locks its start time, t2 = 10:15:41
+  manager.play();
+  QCOMPARE(model->itemAt(row1)->estimatedTime, QString("10:15:31"));
+  QCOMPARE(model->itemAt(row2)->estimatedTime, QString("10:15:41"));
+
+  // Advance playback by 4s (positionMs = 4000) and pause -> remaining = 6s
+  fakes[0]->advanceTo(4000);
+  manager.pause();
+  fakeNow = QTime(10, 15, 35);
+  model->refreshEstimatedTimes();
+  QCOMPARE(model->itemAt(row1)->estimatedTime, QString("10:15:31"));
+  QCOMPARE(model->itemAt(row2)->estimatedTime, QString("10:15:41")); // 10:15:35 + 6s
+
+  // Wait 5s while paused -> t2 shifts to 10:15:46, t1 stays 10:15:31
+  fakeNow = QTime(10, 15, 40);
+  model->refreshEstimatedTimes();
+  QCOMPARE(model->itemAt(row1)->estimatedTime, QString("10:15:31"));
+  QCOMPARE(model->itemAt(row2)->estimatedTime, QString("10:15:46")); // 10:15:40 + 6s
+  QCOMPARE(model->itemAt(row3)->estimatedTime, QString("10:16:01"));
+
+  // Stop marks t1 Finished; t2 (Next) starts from current real clock 10:15:42
+  manager.stop();
+  fakeNow = QTime(10, 15, 42);
+  model->refreshEstimatedTimes();
+  QCOMPARE(model->itemAt(row1)->status, PlaylistItemStatus::Finished);
+  QCOMPARE(model->itemAt(row2)->estimatedTime, QString("10:15:42"));
+  QCOMPARE(model->itemAt(row3)->estimatedTime, QString("10:15:57"));
 }
 
 QTEST_MAIN(TestPlaylistManager)

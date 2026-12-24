@@ -18,6 +18,8 @@ add_library(naxflow_test_support OBJECT
     ${PROJECT_SOURCE_DIR}/src/core/catalog/FolderItem.h
     ${PROJECT_SOURCE_DIR}/src/core/catalog/FolderListModel.cpp
     ${PROJECT_SOURCE_DIR}/src/core/catalog/FolderListModel.h
+    ${PROJECT_SOURCE_DIR}/src/core/playlist/MediaDurationProber.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/playlist/MediaDurationProber.h
     ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistBlockSync.cpp
     ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistBlockSync.h
     ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistListModel.cpp
@@ -31,6 +33,8 @@ add_library(naxflow_test_support OBJECT
     ${PROJECT_SOURCE_DIR}/src/core/storage/BlockModels.h
     ${PROJECT_SOURCE_DIR}/src/core/storage/BlockRepository.cpp
     ${PROJECT_SOURCE_DIR}/src/core/storage/BlockRepository.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockStorageWorker.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockStorageWorker.h
     ${PROJECT_SOURCE_DIR}/src/core/storage/BlockTemplateLoader.cpp
     ${PROJECT_SOURCE_DIR}/src/core/storage/BlockTemplateLoader.h
     ${PROJECT_SOURCE_DIR}/src/core/storage/DataBootstrap.cpp
@@ -48,11 +52,14 @@ add_library(naxflow_test_support OBJECT
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/catalog/CatalogWidget.ui
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/catalog/FolderItemDelegate.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/catalog/FolderItemDelegate.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/common/DialogStyles.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/editor/MixEditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/editor/MixEditor.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/editor/MixEditor.ui
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/editor/WaveformWidget.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/editor/WaveformWidget.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/OpenScheduleDialog.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/OpenScheduleDialog.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistItemDelegate.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistItemDelegate.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistView.cpp
@@ -63,8 +70,11 @@ add_library(naxflow_test_support OBJECT
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/CatalogSettingsPage.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/GeneralSettingsPage.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/GeneralSettingsPage.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/PlaylistSettingsPage.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/PlaylistSettingsPage.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/SettingsDialog.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/SettingsDialog.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/SettingsUiHelpers.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/TodoSettingsPages.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/TodoSettingsPages.h
     ${PROJECT_SOURCE_DIR}/src/resources/app.qrc
@@ -96,3 +106,4 @@ add_flow_unit_test(test_commands CommandsTests test_commands.cpp)
 add_flow_unit_test(test_storage_and_mirrors StorageAndMirrorsTests test_storage_and_mirrors.cpp)
 add_flow_unit_test(test_block_storage BlockStorageTests test_block_storage.cpp)
 add_flow_unit_test(test_settings_and_config SettingsAndConfigTests test_settings_and_config.cpp)
+add_flow_unit_test(test_dynamic_playlist DynamicPlaylistTests test_dynamic_playlist.cpp)

@@ -446,6 +446,7 @@ void TestMixEditor::testPlaylistModelAndManagerLiveMixUpdate() {
       new TestablePlayerManager()};
   PlaylistManager manager({players[0], players[1], players[2]});
   PlaylistListModel *model = manager.model();
+  model->setClockProvider([]() { return QTime(15, 0, 0); });
   model->clear();
 
   model->addItem(makeMarker(ItemType::BlockMarker, BlockType::Music, QStringLiteral("15:00")));

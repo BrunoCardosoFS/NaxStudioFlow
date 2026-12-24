@@ -27,6 +27,7 @@
 #include "ui/widgets/settings/AudioSettingsPage.h"
 #include "ui/widgets/settings/CatalogSettingsPage.h"
 #include "ui/widgets/settings/GeneralSettingsPage.h"
+#include "ui/widgets/settings/PlaylistSettingsPage.h"
 #include "ui/widgets/settings/SettingsDialog.h"
 
 class SettingsAndConfigTests : public QObject {
@@ -245,11 +246,11 @@ void SettingsAndConfigTests::settingsDialogSidebarAndTodoPages() {
     QCOMPARE(stack->currentIndex(), i);
   }
 
-  // Verify ToDo controls are pre-created and disabled
+  // Verify Playlist page is active and editable
   auto *spinBlocks =
-      dlg.findChild<QSpinBox *>(QStringLiteral("spinTodoFutureBlocks"));
+      dlg.findChild<QSpinBox *>(QStringLiteral("spinFutureBlocks"));
   auto *spinHistory =
-      dlg.findChild<QSpinBox *>(QStringLiteral("spinTodoFinishedHistory"));
+      dlg.findChild<QSpinBox *>(QStringLiteral("spinFinishedHistory"));
   auto *editServerUrl =
       dlg.findChild<QLineEdit *>(QStringLiteral("editTodoServerUrl"));
   auto *tableShortcuts =
@@ -263,17 +264,19 @@ void SettingsAndConfigTests::settingsDialogSidebarAndTodoPages() {
   QVERIFY(tableShortcuts != nullptr);
   QVERIFY(editObsUrl != nullptr);
 
+  QCOMPARE(PlaylistConfig::kMinFutureBlocksCount, 4);
+  QCOMPARE(spinBlocks->minimum(), PlaylistConfig::kMinFutureBlocksCount);
   QCOMPARE(spinBlocks->value(), 4);
   QCOMPARE(spinHistory->value(), 10);
-  QVERIFY(!spinBlocks->isEnabled());
-  QVERIFY(!spinHistory->isEnabled());
+  QVERIFY(spinBlocks->isEnabled());
+  QVERIFY(spinHistory->isEnabled());
   QVERIFY(!editServerUrl->isEnabled());
   QVERIFY(!tableShortcuts->isEnabled());
   QVERIFY(!editObsUrl->isEnabled());
 
-  // Verify inline "ToDo" labels exist on all 4 ToDo pages
+  // Verify inline "ToDo" labels exist on the remaining 3 ToDo pages
   const QStringList todoPageNames = {
-      QStringLiteral("pagePlaylistTodo"), QStringLiteral("pageServerTodo"),
+      QStringLiteral("pageServerTodo"),
       QStringLiteral("pageShortcutsTodo"),
       QStringLiteral("pageIntegrationsTodo")};
   for (const QString &pageName : todoPageNames) {
@@ -416,6 +419,16 @@ void SettingsAndConfigTests::settingsDialogSaveGeneralAudioAndCatalog() {
            static_cast<int>(FolderItemType::Folder));
   QCOMPARE(folderList->item(1)->text(), QStringLiteral("Rock Clássico"));
 
+  // 4. Edit Playlist settings
+  dlg.selectSection(SettingsDialog::SectionPlaylist);
+  auto *spinBlocks =
+      dlg.findChild<QSpinBox *>(QStringLiteral("spinFutureBlocks"));
+  auto *spinHistory =
+      dlg.findChild<QSpinBox *>(QStringLiteral("spinFinishedHistory"));
+  QVERIFY(spinBlocks && spinHistory);
+  spinBlocks->setValue(6);
+  spinHistory->setValue(25);
+
   QVERIFY(dlg.isDirty());
 
   // Apply settings
@@ -437,6 +450,15 @@ void SettingsAndConfigTests::settingsDialogSaveGeneralAudioAndCatalog() {
   QCOMPARE(savedCfg.general.confirmOnCloseWhilePlaying, false);
   QCOMPARE(savedCfg.audio.manualNextFadeMs, 850);
   QCOMPARE(savedCfg.audio.stopFadeMs, 2400);
+  QCOMPARE(savedCfg.playlist.futureBlocksCount, 6);
+  QCOMPARE(savedCfg.playlist.finishedHistoryCount, 25);
+
+  // Reset Playlist page to defaults
+  dlg.playlistPage()->resetToDefaults();
+  QCOMPARE(dlg.currentConfig().playlist.futureBlocksCount,
+           PlaylistConfig::kDefaultFutureBlocksCount);
+  QCOMPARE(dlg.currentConfig().playlist.finishedHistoryCount,
+           PlaylistConfig::kDefaultFinishedHistoryCount);
 
   // Verify catalog.json on disk
   const QVector<FolderItem> savedFolders =
