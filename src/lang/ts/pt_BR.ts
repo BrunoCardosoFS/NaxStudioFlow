@@ -91,6 +91,12 @@
         <source>Musical</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Não foi possível carregar a programação solicitada.
+%1</source>
+        <translation>Não foi possível carregar a programação solicitada.
+%1</translation>
+    </message>
 </context>
 <context>
     <name>FolderListModel</name>
@@ -368,6 +374,14 @@
         <source>A Playlist está em reprodução no momento. Tem certeza de que deseja fechar o NaxStudio Flow?</source>
         <translation>A Playlist está em reprodução no momento. Tem certeza de que deseja fechar o NaxStudio Flow?</translation>
     </message>
+    <message>
+        <source>Abrir programação</source>
+        <translation>Abrir programação</translation>
+    </message>
+    <message>
+        <source>A Playlist está ativa no momento. Abrir uma nova programação irá interromper a reprodução atual. Deseja continuar?</source>
+        <translation>A Playlist está ativa no momento. Abrir uma nova programação irá interromper a reprodução atual. Deseja continuar?</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -422,6 +436,60 @@
     <message>
         <source>Salvar</source>
         <translation>Salvar</translation>
+    </message>
+</context>
+<context>
+    <name>OpenScheduleDialog</name>
+    <message>
+        <source>Abrir Programação</source>
+        <translation>Abrir Programação</translation>
+    </message>
+    <message>
+        <source>Data</source>
+        <translation>Data</translation>
+    </message>
+    <message>
+        <source>Horário</source>
+        <translation>Horário</translation>
+    </message>
+    <message>
+        <source>Número de blocos</source>
+        <translation>Número de blocos</translation>
+    </message>
+    <message>
+        <source>Cancelar</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Abrir</source>
+        <translation>Abrir</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistSettingsPage</name>
+    <message>
+        <source>Playlist</source>
+        <translation>Playlist</translation>
+    </message>
+    <message>
+        <source>Limites de carregamento dinâmico de blocos e retenção de histórico na Playlist.</source>
+        <translation>Limites de carregamento dinâmico de blocos e retenção de histórico na Playlist.</translation>
+    </message>
+    <message>
+        <source>Janela Deslizante e Histórico</source>
+        <translation>Janela Deslizante e Histórico</translation>
+    </message>
+    <message>
+        <source>Blocos futuros carregados simultaneamente</source>
+        <translation>Blocos futuros carregados simultaneamente</translation>
+    </message>
+    <message>
+        <source>Histórico de inserções finalizadas</source>
+        <translation>Histórico de inserções finalizadas</translation>
+    </message>
+    <message>
+        <source>O histórico contabiliza apenas mídias e comandos finalizados; marcadores de blocos antigos são removidos automaticamente quando ficam vazios.</source>
+        <translation>O histórico contabiliza apenas mídias e comandos finalizados; marcadores de blocos antigos são removidos automaticamente quando ficam vazios.</translation>
     </message>
 </context>
 </TS>

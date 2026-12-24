@@ -99,6 +99,20 @@
         <source>Musical</source>
         <translation>Musical</translation>
     </message>
+    <message>
+        <source>Abrir programação</source>
+        <translation>Open schedule</translation>
+    </message>
+    <message>
+        <source>A Playlist está ativa no momento. Abrir uma nova programação irá interromper a reprodução atual. Deseja continuar?</source>
+        <translation>The Playlist is currently active. Opening a new schedule will stop current playback. Do you want to continue?</translation>
+    </message>
+    <message>
+        <source>Não foi possível carregar a programação solicitada.
+%1</source>
+        <translation>Could not load the requested schedule.
+%1</translation>
+    </message>
 </context>
 <context>
     <name>FolderListModel</name>
@@ -922,6 +936,60 @@
     <message>
         <source>Cena para Bloco Comercial</source>
         <translation>Commercial Block Scene</translation>
+    </message>
+</context>
+<context>
+    <name>OpenScheduleDialog</name>
+    <message>
+        <source>Abrir Programação</source>
+        <translation>Open Schedule</translation>
+    </message>
+    <message>
+        <source>Data</source>
+        <translation>Date</translation>
+    </message>
+    <message>
+        <source>Horário</source>
+        <translation>Time</translation>
+    </message>
+    <message>
+        <source>Número de blocos</source>
+        <translation>Number of blocks</translation>
+    </message>
+    <message>
+        <source>Cancelar</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Abrir</source>
+        <translation>Open</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistSettingsPage</name>
+    <message>
+        <source>Playlist</source>
+        <translation>Playlist</translation>
+    </message>
+    <message>
+        <source>Limites de carregamento dinâmico de blocos e retenção de histórico na Playlist.</source>
+        <translation>Dynamic block loading limits and history retention in the Playlist.</translation>
+    </message>
+    <message>
+        <source>Janela Deslizante e Histórico</source>
+        <translation>Sliding Window &amp; History</translation>
+    </message>
+    <message>
+        <source>Blocos futuros carregados simultaneamente</source>
+        <translation>Future blocks loaded simultaneously</translation>
+    </message>
+    <message>
+        <source>Histórico de inserções finalizadas</source>
+        <translation>Finished insertions history</translation>
+    </message>
+    <message>
+        <source>O histórico contabiliza apenas mídias e comandos finalizados; marcadores de blocos antigos são removidos automaticamente quando ficam vazios.</source>
+        <translation>History counts only finished media and command entries; old block markers are removed automatically once empty.</translation>
     </message>
 </context>
 </TS>
