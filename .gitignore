@@ -8,6 +8,7 @@
 !/src
 !/tests
 !/.gitignore
+!/.gitattributes
 !/CMakeLists.txt
 !/CONTRIBUTING.md
 !/COPYING
