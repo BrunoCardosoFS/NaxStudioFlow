@@ -10,6 +10,7 @@
 class AudioSettingsPage;
 class CatalogSettingsPage;
 class GeneralSettingsPage;
+class PlaylistSettingsPage;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
@@ -45,6 +46,7 @@ public:
   GeneralSettingsPage *generalPage() const { return m_generalPage; }
   AudioSettingsPage *audioPage() const { return m_audioPage; }
   CatalogSettingsPage *catalogPage() const { return m_catalogPage; }
+  PlaylistSettingsPage *playlistPage() const { return m_playlistPage; }
 
 signals:
   void settingsApplied(const AppConfig &config, bool catalogChanged);
@@ -81,6 +83,7 @@ private:
   GeneralSettingsPage *m_generalPage = nullptr;
   AudioSettingsPage *m_audioPage = nullptr;
   CatalogSettingsPage *m_catalogPage = nullptr;
+  PlaylistSettingsPage *m_playlistPage = nullptr;
 
   QPushButton *m_btnRestoreDefaults = nullptr;
   QPushButton *m_btnCancel = nullptr;

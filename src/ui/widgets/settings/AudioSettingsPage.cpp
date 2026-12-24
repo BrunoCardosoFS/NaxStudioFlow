@@ -10,37 +10,11 @@
 #include <QVBoxLayout>
 
 #include "core/config/ConfigRepository.h"
+#include "ui/widgets/settings/SettingsUiHelpers.h"
 
 namespace {
 constexpr int kDeviceIdRole = Qt::UserRole;
 constexpr int kDeviceDescRole = Qt::UserRole + 1;
-
-QWidget *createCard(const QString &title, QWidget *parent,
-                    QVBoxLayout **outBodyLayout,
-                    QHBoxLayout **outHeaderLayout = nullptr) {
-  auto *card = new QWidget(parent);
-  card->setProperty("settingsCard", true);
-
-  auto *layout = new QVBoxLayout(card);
-  layout->setContentsMargins(16, 14, 16, 16);
-  layout->setSpacing(10);
-
-  auto *headerRow = new QHBoxLayout();
-  headerRow->setContentsMargins(0, 0, 0, 0);
-  auto *titleLabel = new QLabel(title, card);
-  titleLabel->setProperty("cardTitle", true);
-  headerRow->addWidget(titleLabel);
-  headerRow->addStretch(1);
-  layout->addLayout(headerRow);
-
-  if (outBodyLayout) {
-    *outBodyLayout = layout;
-  }
-  if (outHeaderLayout) {
-    *outHeaderLayout = headerRow;
-  }
-  return card;
-}
 } // namespace
 
 AudioSettingsPage::AudioSettingsPage(QWidget *parent) : QWidget(parent) {
@@ -63,8 +37,9 @@ AudioSettingsPage::AudioSettingsPage(QWidget *parent) : QWidget(parent) {
   // Card 1: Roteamento de Placas de Som
   QVBoxLayout *routingLayout = nullptr;
   QHBoxLayout *routingHeader = nullptr;
-  QWidget *routingCard = createCard(tr("Roteamento de Saídas de Áudio"), this,
-                                    &routingLayout, &routingHeader);
+  QWidget *routingCard = SettingsUiHelpers::createCard(
+      tr("Roteamento de Saídas de Áudio"), this, &routingLayout,
+      &routingHeader);
 
   m_btnRefreshDevices =
       new QPushButton(tr("Atualizar dispositivos"), routingCard);
@@ -99,8 +74,8 @@ AudioSettingsPage::AudioSettingsPage(QWidget *parent) : QWidget(parent) {
 
   // Card 2: Tempos de Fade da Playlist
   QVBoxLayout *fadeLayout = nullptr;
-  QWidget *fadeCard =
-      createCard(tr("Transições e Fades da Playlist"), this, &fadeLayout);
+  QWidget *fadeCard = SettingsUiHelpers::createCard(
+      tr("Transições e Fades da Playlist"), this, &fadeLayout);
 
   auto *fadeForm = new QFormLayout();
   fadeForm->setContentsMargins(0, 4, 0, 0);

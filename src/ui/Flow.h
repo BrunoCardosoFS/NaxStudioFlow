@@ -3,6 +3,7 @@
 
 #include <QCache>
 #include <QCloseEvent>
+#include <QDate>
 #include <QElapsedTimer>
 #include <QList>
 #include <QLocale>
@@ -15,6 +16,7 @@
 
 #include "core/config/AppConfig.h"
 #include "core/models.h"
+#include "core/storage/BlockModels.h"
 #include "ui/widgets/catalog/CatalogWidget.h"
 
 QT_BEGIN_NAMESPACE
@@ -23,7 +25,7 @@ class Flow;
 }
 QT_END_NAMESPACE
 
-class BlockRepository;
+class BlockStorageWorker;
 class PlaylistBlockSync;
 class PlaylistManager;
 class PlaylistItemDelegate;
@@ -40,6 +42,10 @@ public:
 private slots:
   void on_btnFull_clicked();
   void openMixEditorForPlaylistItem(const QUuid &itemUuid);
+  void openScheduleDialog();
+  void onScheduleWindowReady(quint64 requestId,
+                             const QVector<ScheduleBlock> &blocks);
+  void onScheduleWindowFailed(quint64 requestId, const QString &error);
   void openSettingsDialog();
   void onSettingsApplied(const AppConfig &config, bool catalogChanged);
 
@@ -53,8 +59,11 @@ private:
   CatalogWidget *catalogWidget = nullptr;
   PlaylistManager *playlistManager = nullptr;
   PlaylistItemDelegate *playlistDelegate = nullptr;
-  std::unique_ptr<BlockRepository> m_blockRepository;
+  std::unique_ptr<BlockStorageWorker> m_blockStorageWorker;
   PlaylistBlockSync *m_playlistBlockSync = nullptr;
+  quint64 m_pendingScheduleLoadReqId = 0;
+  bool m_pendingScheduleStopPlayback = false;
+  QDate m_lastDisplayedDate;
   struct CachedMediaPath {
     QString resolvedPath;
     bool found = false;

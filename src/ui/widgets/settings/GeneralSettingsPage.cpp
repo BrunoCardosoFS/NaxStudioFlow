@@ -13,27 +13,7 @@
 #include <QVBoxLayout>
 
 #include "core/config/ConfigRepository.h"
-
-namespace {
-QWidget *createCard(const QString &title, QWidget *parent,
-                    QVBoxLayout **outBodyLayout) {
-  auto *card = new QWidget(parent);
-  card->setProperty("settingsCard", true);
-
-  auto *layout = new QVBoxLayout(card);
-  layout->setContentsMargins(16, 14, 16, 16);
-  layout->setSpacing(10);
-
-  auto *titleLabel = new QLabel(title, card);
-  titleLabel->setProperty("cardTitle", true);
-  layout->addWidget(titleLabel);
-
-  if (outBodyLayout) {
-    *outBodyLayout = layout;
-  }
-  return card;
-}
-} // namespace
+#include "ui/widgets/settings/SettingsUiHelpers.h"
 
 GeneralSettingsPage::GeneralSettingsPage(QWidget *parent) : QWidget(parent) {
   auto *rootLayout = new QVBoxLayout(this);
@@ -53,7 +33,8 @@ GeneralSettingsPage::GeneralSettingsPage(QWidget *parent) : QWidget(parent) {
 
   // Card 1: Idioma e Região
   QVBoxLayout *langCardLayout = nullptr;
-  QWidget *langCard = createCard(tr("Idioma da Interface"), this, &langCardLayout);
+  QWidget *langCard = SettingsUiHelpers::createCard(tr("Idioma da Interface"),
+                                                    this, &langCardLayout);
 
   auto *langForm = new QFormLayout();
   langForm->setContentsMargins(0, 4, 0, 0);
@@ -84,8 +65,8 @@ GeneralSettingsPage::GeneralSettingsPage(QWidget *parent) : QWidget(parent) {
 
   // Card 2: Comportamento da Janela e Segurança
   QVBoxLayout *windowCardLayout = nullptr;
-  QWidget *windowCard =
-      createCard(tr("Janela e Segurança de Estúdio"), this, &windowCardLayout);
+  QWidget *windowCard = SettingsUiHelpers::createCard(
+      tr("Janela e Segurança de Estúdio"), this, &windowCardLayout);
 
   auto *windowForm = new QFormLayout();
   windowForm->setContentsMargins(0, 4, 0, 0);
@@ -114,8 +95,8 @@ GeneralSettingsPage::GeneralSettingsPage(QWidget *parent) : QWidget(parent) {
 
   // Card 3: Diretório de Dados
   QVBoxLayout *storageCardLayout = nullptr;
-  QWidget *storageCard =
-      createCard(tr("Armazenamento Local (data/)"), this, &storageCardLayout);
+  QWidget *storageCard = SettingsUiHelpers::createCard(
+      tr("Armazenamento Local (data/)"), this, &storageCardLayout);
 
   auto *storageHint = new QLabel(
       tr("Diretório onde as configurações são armazenadas."),

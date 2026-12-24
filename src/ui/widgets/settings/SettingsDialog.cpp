@@ -19,6 +19,7 @@
 #include "ui/widgets/settings/AudioSettingsPage.h"
 #include "ui/widgets/settings/CatalogSettingsPage.h"
 #include "ui/widgets/settings/GeneralSettingsPage.h"
+#include "ui/widgets/settings/PlaylistSettingsPage.h"
 #include "ui/widgets/settings/TodoSettingsPages.h"
 
 namespace {
@@ -168,12 +169,12 @@ void SettingsDialog::setupUi() {
   m_generalPage = new GeneralSettingsPage(this);
   m_audioPage = new AudioSettingsPage(this);
   m_catalogPage = new CatalogSettingsPage(this);
+  m_playlistPage = new PlaylistSettingsPage(this);
 
   m_pageStack->addWidget(wrapInScrollArea(m_generalPage));
   m_pageStack->addWidget(wrapInScrollArea(m_audioPage));
   m_pageStack->addWidget(m_catalogPage);
-  m_pageStack->addWidget(wrapInScrollArea(
-      TodoSettingsPages::createPlaylistPage(m_savedConfig.playlist, this)));
+  m_pageStack->addWidget(wrapInScrollArea(m_playlistPage));
   m_pageStack->addWidget(wrapInScrollArea(
       TodoSettingsPages::createServerPage(m_savedConfig.server, this)));
   m_pageStack->addWidget(
@@ -232,6 +233,8 @@ void SettingsDialog::setupUi() {
   connect(m_audioPage, &AudioSettingsPage::changed, this,
           &SettingsDialog::onPageModified);
   connect(m_catalogPage, &CatalogSettingsPage::changed, this,
+          &SettingsDialog::onPageModified);
+  connect(m_playlistPage, &PlaylistSettingsPage::changed, this,
           &SettingsDialog::onPageModified);
 
   connect(m_btnRestoreDefaults, &QPushButton::clicked, this,
@@ -541,6 +544,7 @@ void SettingsDialog::reloadFromDisk(const AppConfig &config,
                            m_displayDataDir);
   m_audioPage->setConfig(config.audio);
   m_catalogPage->setFolders(CatalogRepository::loadFolders(m_dataDir));
+  m_playlistPage->setConfig(config.playlist);
 
   m_dirty = false;
   updateFooterButtons();
@@ -564,6 +568,7 @@ AppConfig SettingsDialog::currentConfig() const {
   AppConfig cfg = m_savedConfig;
   cfg.general = m_generalPage->config();
   cfg.audio = m_audioPage->config();
+  cfg.playlist = m_playlistPage->config();
   return cfg;
 }
 
@@ -581,12 +586,13 @@ void SettingsDialog::onPageModified() {
 
 void SettingsDialog::onRestoreDefaultsClicked() {
   const int sec = currentSectionIndex();
-  if (sec != SectionGeneral && sec != SectionAudio) {
+  if (sec != SectionGeneral && sec != SectionAudio && sec != SectionPlaylist) {
     return;
   }
 
-  const QString sectionName =
-      (sec == SectionGeneral) ? tr("Geral") : tr("Áudio");
+  const QString sectionName = (sec == SectionGeneral) ? tr("Geral")
+                              : (sec == SectionAudio) ? tr("Áudio")
+                                                      : tr("Playlist");
   const auto reply = QMessageBox::question(
       this, tr("Restaurar padrões"),
       tr("Deseja restaurar as configurações padrão da seção \"%1\"?")
@@ -600,6 +606,8 @@ void SettingsDialog::onRestoreDefaultsClicked() {
     m_generalPage->resetToDefaults();
   } else if (sec == SectionAudio) {
     m_audioPage->resetToDefaults();
+  } else if (sec == SectionPlaylist) {
+    m_playlistPage->resetToDefaults();
   }
 }
 
@@ -658,7 +666,8 @@ bool SettingsDialog::persistChanges() {
 
 void SettingsDialog::updateFooterButtons() {
   const int sec = currentSectionIndex();
-  const bool canRestore = (sec == SectionGeneral || sec == SectionAudio);
+  const bool canRestore =
+      (sec == SectionGeneral || sec == SectionAudio || sec == SectionPlaylist);
   m_btnRestoreDefaults->setEnabled(canRestore);
   m_btnApply->setEnabled(m_dirty);
 }

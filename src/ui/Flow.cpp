@@ -9,12 +9,13 @@
 #include "core/playlist/PlaylistBlockSync.h"
 #include "core/playlist/PlaylistManager.h"
 #include "core/storage/AppPaths.h"
-#include "core/storage/BlockRepository.h"
+#include "core/storage/BlockStorageWorker.h"
 #include "core/storage/DataBootstrap.h"
 #include "core/storage/MediaPathResolver.h"
 #include "ui/widgets/cartwall/CartWallItemDelegate.h"
 #include "ui/widgets/cartwall/CartWallView.h"
 #include "ui/widgets/editor/MixEditor.h"
+#include "ui/widgets/playlist/OpenScheduleDialog.h"
 #include "ui/widgets/playlist/PlaylistItemDelegate.h"
 #include "ui/widgets/playlist/PlaylistView.h"
 #include "ui/widgets/settings/SettingsDialog.h"
@@ -82,15 +83,18 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   connect(this->playlistManager, &PlaylistManager::playbackError, this,
           [this](int, const QString &) { m_resolvedMediaPathCache.clear(); });
 
-  m_blockRepository = std::make_unique<BlockRepository>(m_dataDir);
+  m_blockStorageWorker = std::make_unique<BlockStorageWorker>(m_dataDir);
   m_playlistBlockSync = new PlaylistBlockSync(
-      this->playlistManager->model(), m_blockRepository.get(), this);
+      this->playlistManager->model(), m_blockStorageWorker.get(), this);
   connect(m_playlistBlockSync, &PlaylistBlockSync::persistenceError, this,
           [](const QString &message) {
             qWarning() << "Block persistence error:" << message;
           });
-  const QDateTime startupNow = QDateTime::currentDateTime();
-  m_playlistBlockSync->loadDayFromTime(startupNow.date(), startupNow.time());
+  connect(m_playlistBlockSync, &PlaylistBlockSync::windowLoadReady, this,
+          &Flow::onScheduleWindowReady);
+  connect(m_playlistBlockSync, &PlaylistBlockSync::windowLoadFailed, this,
+          &Flow::onScheduleWindowFailed);
+  m_playlistBlockSync->attachPlaylistManager(this->playlistManager);
 
   this->playlistDelegate = new PlaylistItemDelegate(this);
   this->ui->playlistView->setModel(this->playlistManager->model());
@@ -121,9 +125,18 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
 
   connect(this->ui->btnSettings, &QPushButton::clicked, this,
           &Flow::openSettingsDialog);
+  connect(this->ui->btnOpenSchedule, &QPushButton::clicked, this,
+          &Flow::openScheduleDialog);
 
   this->applyAppConfig(m_appConfig);
   this->updateTransportButtons(this->playlistManager->status());
+
+  const QDateTime startupNow = QDateTime::currentDateTime();
+  m_pendingScheduleStopPlayback = false;
+  m_pendingScheduleLoadReqId = m_playlistBlockSync->requestLoadWindowFromTime(
+      startupNow.date(), startupNow.time(),
+      m_appConfig.playlist.futureBlocksCount,
+      BlockTimeMatchMode::OngoingOrFirst);
 
   auto *cartWallModel = new CartWallTableModel(this);
   cartWallModel->setColumnCount(this->ui->cartWallColumns->value());
@@ -147,6 +160,13 @@ Flow::~Flow() {
   if (this->m_settingsDialog) {
     delete this->m_settingsDialog;
   }
+  if (m_playlistBlockSync) {
+    m_playlistBlockSync->disconnect(this);
+    m_playlistBlockSync->flushAndShutdown();
+    delete m_playlistBlockSync;
+    m_playlistBlockSync = nullptr;
+  }
+  m_blockStorageWorker.reset();
   saveLayout();
   delete ui;
 }
@@ -162,15 +182,23 @@ void Flow::restoreLayout() {
 
 void Flow::updateClock() {
   const QDateTime currentTime = QDateTime::currentDateTime();
-  const QLocale locale;
 
   this->ui->clock->setText(currentTime.toString(QStringLiteral("hh:mm:ss")));
-  if (locale.language() == QLocale::Portuguese) {
-    this->ui->date->setText(locale.toString(
-        currentTime, QStringLiteral("dddd, dd 'de' MMMM 'de' yyyy")));
-  } else {
-    this->ui->date->setText(
-        locale.toString(currentTime.date(), QLocale::LongFormat));
+  if (currentTime.date() != m_lastDisplayedDate) {
+    m_lastDisplayedDate = currentTime.date();
+    const QLocale locale;
+    if (locale.language() == QLocale::Portuguese) {
+      this->ui->date->setText(locale.toString(
+          currentTime, QStringLiteral("dddd, dd 'de' MMMM 'de' yyyy")));
+    } else {
+      this->ui->date->setText(
+          locale.toString(currentTime.date(), QLocale::LongFormat));
+    }
+  }
+
+  if (this->playlistManager && this->playlistManager->model() &&
+      this->playlistManager->status() != PlaylistStatus::Playing) {
+    this->playlistManager->model()->refreshEstimatedTimes();
   }
 }
 
@@ -219,10 +247,87 @@ void Flow::closeEvent(QCloseEvent *event) {
     }
   }
   if (m_playlistBlockSync) {
-    m_playlistBlockSync->flush();
+    m_playlistBlockSync->flushAndShutdown();
   }
   saveLayout();
   QMainWindow::closeEvent(event);
+}
+
+void Flow::openScheduleDialog() {
+  OpenScheduleDialog dlg(QDate::currentDate(), QTime::currentTime(),
+                         m_appConfig.playlist.futureBlocksCount,
+                         m_appConfig.playlist.futureBlocksCount, this);
+  if (dlg.exec() != QDialog::Accepted) {
+    return;
+  }
+
+  if (this->playlistManager &&
+      this->playlistManager->status() != PlaylistStatus::Stopped) {
+    const auto reply = QMessageBox::question(
+        this, tr("Abrir programação"),
+        tr("A Playlist está ativa no momento. Abrir uma nova programação irá interromper a reprodução atual. Deseja continuar?"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (reply != QMessageBox::Yes) {
+      return;
+    }
+  }
+
+  if (!m_playlistBlockSync) {
+    return;
+  }
+
+  this->ui->btnOpenSchedule->setEnabled(false);
+  m_pendingScheduleStopPlayback = true;
+  m_pendingScheduleLoadReqId = m_playlistBlockSync->requestLoadWindowFromTime(
+      dlg.selectedDate(), dlg.selectedTime(), dlg.blockCount(),
+      BlockTimeMatchMode::Closest);
+  if (m_pendingScheduleLoadReqId == 0) {
+    m_pendingScheduleStopPlayback = false;
+    this->ui->btnOpenSchedule->setEnabled(true);
+  }
+}
+
+void Flow::onScheduleWindowReady(quint64 requestId,
+                                 const QVector<ScheduleBlock> &blocks) {
+  if (requestId != m_pendingScheduleLoadReqId) {
+    return;
+  }
+  m_pendingScheduleLoadReqId = 0;
+  const bool stopPlayback = m_pendingScheduleStopPlayback;
+  m_pendingScheduleStopPlayback = false;
+  this->ui->btnOpenSchedule->setEnabled(true);
+
+  if (stopPlayback) {
+    if (this->m_mixEditor) {
+      this->m_mixEditor->close();
+    }
+    if (this->playlistManager) {
+      this->playlistManager->stopImmediate();
+    }
+  }
+
+  if (m_playlistBlockSync) {
+    m_playlistBlockSync->applyLoadedBlocks(blocks);
+    this->ui->playlistView->scrollToTop();
+  }
+}
+
+void Flow::onScheduleWindowFailed(quint64 requestId, const QString &error) {
+  if (requestId != m_pendingScheduleLoadReqId) {
+    return;
+  }
+  m_pendingScheduleLoadReqId = 0;
+  const bool wasManualOpen = m_pendingScheduleStopPlayback;
+  m_pendingScheduleStopPlayback = false;
+  this->ui->btnOpenSchedule->setEnabled(true);
+
+  qWarning() << "Schedule load failed:" << error;
+  if (wasManualOpen) {
+    QMessageBox::warning(
+        this, tr("Abrir programação"),
+        tr("Não foi possível carregar a programação solicitada.\n%1")
+            .arg(error));
+  }
 }
 
 void Flow::openSettingsDialog() {
@@ -268,6 +373,11 @@ void Flow::applyAppConfig(const AppConfig &config) {
     const QAudioDevice cueDev =
         ConfigRepository::resolveAudioDevice(config.audio.cueDevice);
     this->m_mixEditor->setAudioOutputDevice(cueDev);
+  }
+
+  if (m_playlistBlockSync) {
+    m_playlistBlockSync->setWindowConfig(config.playlist.futureBlocksCount,
+                                         config.playlist.finishedHistoryCount);
   }
 }
 

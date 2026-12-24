@@ -10,8 +10,6 @@ class TodoSettingsPages : public QObject {
   Q_OBJECT
 
 public:
-  static QWidget *createPlaylistPage(const PlaylistConfig &config,
-                                     QWidget *parent = nullptr);
   static QWidget *createServerPage(const ServerConfig &config,
                                    QWidget *parent = nullptr);
   static QWidget *createShortcutsPage(QWidget *parent = nullptr);

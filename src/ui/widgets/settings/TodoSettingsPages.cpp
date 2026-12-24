@@ -49,59 +49,6 @@ QWidget *createDisabledCard(const QString &title, QWidget *parent,
 }
 } // namespace
 
-QWidget *TodoSettingsPages::createPlaylistPage(const PlaylistConfig &config,
-                                               QWidget *parent) {
-  auto *page = new QWidget(parent);
-  page->setObjectName(QStringLiteral("pagePlaylistTodo"));
-
-  auto *root = new QVBoxLayout(page);
-  root->setContentsMargins(20, 20, 20, 20);
-  root->setSpacing(14);
-
-  root->addLayout(createTodoTitleRow(tr("Playlist"), page));
-
-  auto *subtitle = new QLabel(
-      tr("Limites de carregamento dinâmico de blocos e retenção de histórico na Playlist."),
-      page);
-  subtitle->setProperty("mutedText", true);
-  subtitle->setWordWrap(true);
-  root->addWidget(subtitle);
-
-  QVBoxLayout *cardLayout = nullptr;
-  QWidget *card =
-      createDisabledCard(tr("Janela Deslizante e Histórico"), page, &cardLayout);
-
-  auto *form = new QFormLayout();
-  form->setContentsMargins(0, 4, 0, 0);
-  form->setSpacing(10);
-
-  auto *spinBlocks = new QSpinBox(card);
-  spinBlocks->setObjectName(QStringLiteral("spinTodoFutureBlocks"));
-  spinBlocks->setRange(PlaylistConfig::kMinFutureBlocksCount,
-                       PlaylistConfig::kMaxFutureBlocksCount);
-  spinBlocks->setValue(config.futureBlocksCount);
-  spinBlocks->setMinimumHeight(34);
-  spinBlocks->setMinimumWidth(120);
-  spinBlocks->setEnabled(false);
-
-  auto *spinHistory = new QSpinBox(card);
-  spinHistory->setObjectName(QStringLiteral("spinTodoFinishedHistory"));
-  spinHistory->setRange(PlaylistConfig::kMinFinishedHistoryCount,
-                        PlaylistConfig::kMaxFinishedHistoryCount);
-  spinHistory->setValue(config.finishedHistoryCount);
-  spinHistory->setMinimumHeight(34);
-  spinHistory->setMinimumWidth(120);
-  spinHistory->setEnabled(false);
-
-  form->addRow(tr("Blocos futuros carregados simultaneamente"), spinBlocks);
-  form->addRow(tr("Histórico de inserções finalizadas"), spinHistory);
-  cardLayout->addLayout(form);
-
-  root->addWidget(card);
-  root->addStretch(1);
-  return page;
-}
-
 QWidget *TodoSettingsPages::createServerPage(const ServerConfig &config,
                                              QWidget *parent) {
   auto *page = new QWidget(parent);

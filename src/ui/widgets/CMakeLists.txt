@@ -7,6 +7,10 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     catalog/CatalogWidget.h
     catalog/CatalogWidget.ui
 
+    common/DialogStyles.h
+
+    playlist/OpenScheduleDialog.h
+    playlist/OpenScheduleDialog.cpp
     playlist/PlaylistItemDelegate.h
     playlist/PlaylistItemDelegate.cpp
     playlist/PlaylistView.h
@@ -29,8 +33,11 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     settings/CatalogSettingsPage.h
     settings/GeneralSettingsPage.cpp
     settings/GeneralSettingsPage.h
+    settings/PlaylistSettingsPage.cpp
+    settings/PlaylistSettingsPage.h
     settings/SettingsDialog.cpp
     settings/SettingsDialog.h
+    settings/SettingsUiHelpers.h
     settings/TodoSettingsPages.cpp
     settings/TodoSettingsPages.h
 )
