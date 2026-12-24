@@ -40,8 +40,9 @@ Diferente de players convencionais onde a lista contém apenas arquivos de áudi
 Sempre que um item é adicionado, inserido, removido ou movido na playlist, `PlaylistListModel::recalculateBlockMetadata()` percorre a lista atualizando todos os campos derivados:
 
 1. **Horário Estimado de Execução (`estimatedTime`)**:
-   - Parte do horário definido no último `BlockMarker` (formato `"hh:mm"`).
-   - Para cada `ItemType::Media`, atribui o horário acumulado atual (`"hh:mm:ss"`) e avança o relógio somando a **duração efetiva** da faixa (descontando a sobreposição de mixagem `mixEnd` quando configurada).
+   - Parte do **horário real do relógio** (contínuo ao longo dos blocos, sem reiniciar nos `BlockMarker`) — enquanto a Playlist estiver parada ou pausada, é atualizado automaticamente a cada segundo pelo relógio principal.
+   - Para a faixa `NO AR` (`Playing`), preserva o horário real de início da execução e projeta a entrada do próximo item somando apenas o tempo restante (`duração efetiva - posição atual`).
+   - Para cada item futuro (`Next` / `Default`), atribui o horário acumulado (`"hh:mm:ss"`) e avança o acumulador somando a **duração efetiva** da faixa (descontando a sobreposição de mixagem `mixEnd`/`mixStart` quando configurada, inclusive entre blocos). Itens já finalizados (`Finished` / `Mixing`) mantêm seu horário anterior sem deslocar os próximos.
 2. **Contadores e Somas de Subseções**:
    - Soma separadamente a quantidade de itens e a duração total do segmento comercial e do segmento musical, gravando os totais nos respectivos `EndMarker` e no `BlockMarker`.
 3. **Derivação de Status (`PlaylistItemStatus`)**:
@@ -73,17 +74,18 @@ Para impedir acidentes durante a transmissão ao vivo:
 
 ## 🔄 Carregamento Dinâmico de Blocos, Persistência Local, "Abrir Programação" e Retenção de Histórico
 
-Na inicialização do `Flow`, o controlador `PlaylistBlockSync` carrega os blocos do dia atual diretamente do repositório SQLite anual (`data/blocks/<aaaa>.db`) — criando o dia automaticamente a partir de `data/blocks/templates/` caso ainda não exista — e posiciona a grade a partir do **bloco atual em andamento** (último bloco com horário menor ou igual ao horário atual; ex.: às `14:05` inicia em `14:00`). Todas as alterações feitas pelo operador (inserção de mídias/comandos, reordenação, movimentação entre seções/blocos, remoção e edição de mixagem no `MixEditor`) são sincronizadas automaticamente em tempo real com o banco local.
+Na inicialização do `Flow`, o controlador `PlaylistBlockSync` carrega sob demanda a janela inicial a partir do repositório SQLite anual (`data/blocks/<aaaa>.db`) — instanciando e persistindo no banco **apenas** os blocos que entrarão na janela exibida a partir de `data/blocks/templates/` (sem pré-criar o dia inteiro) — e posiciona a grade a partir do **bloco atual em andamento** (último bloco com horário menor ou igual ao horário atual; ex.: às `14:05` inicia em `14:00`). Todas as alterações feitas pelo operador (inserção de mídias/comandos, reordenação, movimentação entre seções/blocos, remoção e edição de mixagem no `MixEditor`) são sincronizadas automaticamente em tempo real com o banco local.
 
-Para manter a visualização limpa e o consumo de memória enxuto durante transmissões 24/7, a Playlist opera como uma **janela deslizante dinâmica** *(janela futura e retenção de histórico previstas no M8)*:
+Para manter a visualização limpa e o consumo de memória enxuto durante transmissões 24/7, a Playlist opera como uma **janela deslizante dinâmica**:
 
-1. **Botão "Abrir Programação"**:
-   - Permite ao operador escolher uma data e horário específicos (por exemplo, `07/11 às 21h55`).
-   - O sistema localiza e carrega a programação a partir do **próximo bloco mais próximo desse horário**, no caso do exemplo acima, o bloco das 22h.
-2. **Janela Deslizante de Blocos Futuros (Padrão: 4 Blocos)**:
-   - A Playlist mantém carregados simultaneamente **4 blocos** por padrão (quantidade ajustável na Janela de Configurações).
-   - Assim que um bloco termina de ser executado, o próximo bloco subsequente da programação é carregado automaticamente no final da lista.
+1. **Botão "Abrir Programação" (`btnOpenSchedule`)**:
+   - Localizado no `DockTop` ao lado do botão de Configurações (`btnSettings`).
+   - Permite ao operador escolher **Data**, **Horário** e **Número de blocos** (pré-preenchido com o limite configurado nas Configurações e respeitando esse valor como mínimo).
+   - O sistema localiza e carrega a programação de forma assíncrona a partir do **bloco matematicamente mais próximo** desse horário (ex.: `21:05` → `21:00`; `21:20` → `21:30`; `21:55` → `22:00`; em horários próximos da meia-noite como `23:50`, avança para `00:00` do dia seguinte), mantendo o áudio atual no ar até a leitura concluir e sem interromper a transmissão caso ocorra erro de I/O. Durante a reprodução subsequente, a janela deslizante segue o limite configurado em *Configurações → Playlist*.
+2. **Janela Deslizante de Blocos (Padrão: 4 Blocos)**:
+   - A Playlist mantém carregados simultaneamente **4 blocos** por padrão a partir do bloco atual (mínimo de `4` blocos, faixa `4..24` ajustável na Janela de Configurações).
+   - Assim que a reprodução passa de um bloco para outro, o próximo bloco subsequente da programação é carregado (ou criado sob demanda) em background pelo `BlockStorageWorker` automaticamente no final da lista, inclusive atravessando a virada de dia e de ano (`2026.db` → `2027.db`), fechando automaticamente os bancos `.db` de anos que não possuem mais blocos abertos na Playlist.
 3. **Retenção de Histórico de Inserções Finalizadas (Padrão: 10 Inserções)**:
    - No topo da lista, são mantidas as últimas **10 inserções já finalizadas (`Finished`)** por padrão (valor também configurável nas configurações).
-   - Essa contagem de *"10 inserções"* **não deve contabilizar os marcadores**. Quando todas as inserções de um bloco antigo deixam o histórico, seus respectivos marcadores também são removidos automaticamente.
+   - Essa contagem de *"10 inserções"* **não contabiliza os marcadores** nem faixas ainda em `Mixing`. Quando todas as inserções de um bloco antigo deixam o histórico, seus respectivos marcadores também são removidos automaticamente da visualização (preservando os registros completos no SQLite).
 

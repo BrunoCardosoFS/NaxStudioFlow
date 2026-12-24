@@ -63,10 +63,12 @@ data/blocks/
 ```
 
 - **Convenção de dias da semana**: `1 = Domingo`, `2 = Segunda-feira`, `3 = Terça-feira`, `4 = Quarta-feira`, `5 = Quinta-feira`, `6 = Sexta-feira`, `7 = Sábado`.
-- **Cascata ao abrir um dia**:
-  1. `BlockRepository::loadOrCreateDay(date)` verifica se já existem blocos para `date` em `data/blocks/<aaaa>.db`.
-  2. Se não existirem, `BlockTemplateLoader` procura `templates/<1-7>.json` -> `templates/default.json` -> fallback programático com **48 blocos vazios de 30 em 30 minutos (`00:00`, `00:30`, ..., `23:30`)**.
-  3. Os blocos gerados são gravados em `aaaa.db` numa única transação.
+- **Criação e carregamento sob demanda**:
+  1. Em produção, `BlockRepository` é executado exclusivamente dentro de uma `QThread` dedicada (`BlockStorageWorker`), evitando qualquer bloqueio de I/O na thread de interface e áudio; quando há falhas transitórias de gravação, `PlaylistBlockSync` retém snapshots em memória e executa retentativas com *backoff* exponencial.
+  2. `BlockRepository::loadBlocksWindow(...)` e `loadNextBlocksAfter(...)` (com filtro de faixa horária e cache de templates validado por `mtime`/tamanho) combinam os blocos já salvos em `data/blocks/<aaaa>.db` para a data solicitada com os slots do template (`templates/<1-7>.json` → `templates/default.json` → fallback programático de **48 blocos de 30 min**).
+  3. Se o bloco do horário já existe no SQLite, ele é reutilizado com todas as suas inserções e edições locais; se ainda não existe, apenas os blocos necessários para compor a janela visível são instanciados e gravados em `aaaa.db` numa transação (atravessando viradas de dia e de ano automaticamente).
+  4. **Ciclo de vida automático de conexões anuais (`closeYearsExcept`)**: somente os arquivos `<aaaa>.db` de anos que possuem blocos abertos na Playlist (ou gravações pendentes/em voo) permanecem abertos; ao sair o último bloco de um ano antigo, o banco correspondente recebe `PRAGMA wal_checkpoint(TRUNCATE);` e é fechado automaticamente.
+  5. O método legado `BlockRepository::loadOrCreateDay(date)` permanece disponível para carga integral do dia quando necessário.
 - **Bootstrap seguro**: Na primeira execução, `DataBootstrap::initialize()` cria `data/blocks/templates/` e grava `default.json` (48 blocos vazios de 30 min) **somente se o arquivo ainda não existir**.
 
 ### Schema SQLite (`blocks` e `insertions`)

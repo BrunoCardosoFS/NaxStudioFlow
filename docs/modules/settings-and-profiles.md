@@ -32,9 +32,10 @@ Acionada pelo botão de engrenagem no `DockTop`, abre uma janela **não-modal** 
 3. **Catálogo**:
    - Gerenciamento completo (adicionar, editar e remover) de pastas de mídia em `data/catalog.json`, protegendo o `id` de pastas já salvas para manter válidas as URIs `catalog://<folderId>/<arquivo>` e preservando pastas virtuais de Comandos.
    - Configuração e ordenação de caminhos espelho locais (*mirror paths*) por pasta.
-4. **Playlist** *(ToDo — M8)*:
-   - **Blocos futuros carregados simultaneamente** (padrão: `4` blocos).
-   - **Histórico de inserções finalizadas** (padrão: `10` inserções, contabilizando apenas mídias e comandos).
+4. **Playlist**:
+   - **Blocos futuros carregados simultaneamente** (padrão: `4` blocos, faixa `4..24`).
+   - **Histórico de inserções finalizadas** (padrão: `10` inserções, faixa `0..200`, contabilizando apenas mídias e comandos).
+   - Aplicado imediatamente à Playlist aberta ao salvar/aplicar configurações.
 5. **Servidor** *(ToDo — M18)*:
    - Endereço da API REST do `NaxServer`, credenciais da estação, intervalo de sincronização e status de conexão.
 6. **Atalhos** *(ToDo — M19)*:
