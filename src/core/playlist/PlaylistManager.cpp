@@ -1,6 +1,7 @@
 #include "PlaylistManager.h"
 
 #include <QDebug>
+#include <QSignalBlocker>
 #include <QUrl>
 
 #include <cmath>
@@ -50,7 +51,10 @@ PlaylistManager::PlaylistManager(
   initConnections();
 }
 
-PlaylistManager::~PlaylistManager() { stopImmediate(); }
+PlaylistManager::~PlaylistManager() {
+  QSignalBlocker blocker(this);
+  stopImmediate();
+}
 
 void PlaylistManager::initConnections() {
   for (int i = 0; i < kPlayerCount; ++i) {
@@ -236,6 +240,10 @@ void PlaylistManager::play() {
     }
     m_status = PlaylistStatus::Playing;
     m_timer->start(kMonitorIntervalMs);
+    if (m_model) {
+      ScopedFlag guard(m_updatingModelMetadata);
+      m_model->refreshEstimatedTimes();
+    }
     emit statusChanged(m_status);
 
     syncPreloads();
@@ -373,14 +381,17 @@ void PlaylistManager::stop() {
 void PlaylistManager::stopImmediate() {
   m_timer->stop();
   clearPendingOverlay(false);
-  unloadAllSlots();
   m_activeSlot = -1;
   m_transitionTriggeredForActive = false;
   m_currentBlockUuid = QUuid();
   resetMixTriggerCache();
 
-  if (m_status != PlaylistStatus::Stopped) {
-    m_status = PlaylistStatus::Stopped;
+  const bool wasRunning = (m_status != PlaylistStatus::Stopped);
+  m_status = PlaylistStatus::Stopped;
+
+  unloadAllSlots(false);
+
+  if (wasRunning) {
     emit statusChanged(m_status);
   }
 
@@ -413,7 +424,7 @@ int PlaylistManager::findSlotForItem(const QUuid &uuid,
   return -1;
 }
 
-void PlaylistManager::freeSlot(int slotIndex) {
+void PlaylistManager::freeSlot(int slotIndex, bool emitTailFinished) {
   if (slotIndex < 0 || slotIndex >= kPlayerCount) {
     return;
   }
@@ -438,6 +449,7 @@ void PlaylistManager::freeSlot(int slotIndex) {
     slot.player->unload();
   }
 
+  bool markFinishedTail = false;
   if (!prevUuid.isNull()) {
     const int row = m_model->rowForUuid(prevUuid);
     if (row >= 0) {
@@ -448,14 +460,19 @@ void PlaylistManager::freeSlot(int slotIndex) {
       }
       if (wasTail && it && it->status == PlaylistItemStatus::Mixing) {
         m_model->markRowFinished(row);
+        markFinishedTail = true;
       }
     }
   }
+
+  if (markFinishedTail && emitTailFinished) {
+    emit tailItemFinished(prevUuid);
+  }
 }
 
-void PlaylistManager::unloadAllSlots() {
+void PlaylistManager::unloadAllSlots(bool emitTailFinished) {
   for (int i = 0; i < kPlayerCount; ++i) {
-    freeSlot(i);
+    freeSlot(i, emitTailFinished);
   }
 }
 
@@ -498,6 +515,10 @@ void PlaylistManager::emitBlockTransitionIfNeeded(int mediaRow) {
       blockTime = bm->title;
       blockTitle = bm->blockTitle;
     }
+  } else if (const auto header = m_model->blockHeaderForRow(mediaRow)) {
+    newBlockUuid = header->id;
+    blockTime = header->time;
+    blockTitle = header->title;
   }
 
   if (newBlockUuid != m_currentBlockUuid) {
@@ -621,12 +642,14 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
           }
         }
 
+        const QUuid cmdUuid = item->uuid;
+        const CommandType cmdType = item->commandType;
         {
           ScopedFlag modelGuard(m_updatingModelMetadata);
           m_model->finishThroughRow(candidateRow);
         }
 
-        emit commandExecuted(candidateRow, item->uuid, item->commandType);
+        emit commandExecuted(candidateRow, cmdUuid, cmdType);
         if (previousStatus != PlaylistStatus::Stopped) {
           emit statusChanged(m_status);
         }
@@ -648,11 +671,13 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
       emit statusChanged(m_status);
     }
 
+    const QUuid itemUuid = item->uuid;
+    const PlayerMetadata desiredMeta = metadataFromItem(*item);
     const QString resolvedPath = resolveItemPath(item->path);
     const int targetSlot = selectTargetSlotForMedia(item, resolvedPath);
     PlayerSlot &slot = m_slots[targetSlot];
     const bool alreadyPreloaded =
-        (slot.itemUuid == item->uuid && slot.loadedPath == resolvedPath &&
+        (slot.itemUuid == itemUuid && slot.loadedPath == resolvedPath &&
          slot.role != SlotRole::Free && slot.player &&
          (slot.player->status() == PlayerStatus::Loaded ||
           slot.player->status() == PlayerStatus::Loading));
@@ -662,7 +687,7 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
     }
 
     slot.role = SlotRole::Active;
-    slot.itemUuid = item->uuid;
+    slot.itemUuid = itemUuid;
     slot.loadedPath = resolvedPath;
     slot.lastUiPositionMs = -1;
     m_activeSlot = targetSlot;
@@ -675,34 +700,38 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
       m_model->setItemPlayerId(candidateRow, targetSlot);
     }
 
-    emitBlockTransitionIfNeeded(candidateRow);
-    emit currentItemChanged(candidateRow, item->uuid);
-
     if (alreadyPreloaded) {
-      const PlayerMetadata desiredMeta = metadataFromItem(*item);
       if (slot.player->status() == PlayerStatus::Loaded &&
           metadataDiffers(slot.player->currentMetadata(), desiredMeta)) {
         slot.player->setMetadata(desiredMeta);
       }
       slot.player->play();
     } else {
-      slot.player->load(QUrl::fromLocalFile(resolvedPath),
-                        metadataFromItem(*item), true);
+      slot.player->load(QUrl::fromLocalFile(resolvedPath), desiredMeta, true);
     }
 
     if (slot.player->status() == PlayerStatus::Error) {
-      qWarning() << "Playback failed for item at row" << candidateRow << ":"
+      const int errRow = m_model->rowForUuid(itemUuid);
+      qWarning() << "Playback failed for item at row" << errRow << ":"
                  << resolvedPath;
-      emit playbackError(candidateRow, resolvedPath);
-      {
+      emit playbackError(errRow, resolvedPath);
+      if (errRow >= 0) {
         ScopedFlag modelGuard(m_updatingModelMetadata);
-        m_model->markRowFinished(candidateRow);
+        m_model->markRowFinished(errRow);
       }
       freeSlot(targetSlot);
       m_activeSlot = -1;
-      candidateRow = m_model->findNextEntryRow(candidateRow);
+      candidateRow = (errRow >= 0) ? m_model->findNextEntryRow(errRow)
+                                   : m_model->findNextPlayableRow();
       continue;
     }
+
+    const int liveRow = m_model->rowForUuid(itemUuid);
+    const int reportRow = (liveRow >= 0) ? liveRow : candidateRow;
+    emitBlockTransitionIfNeeded(reportRow);
+    const int emittedRow = m_model->rowForUuid(itemUuid);
+    emit currentItemChanged(emittedRow >= 0 ? emittedRow : reportRow,
+                            itemUuid);
 
     started = true;
     break;
@@ -713,13 +742,20 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
     return;
   }
 
+  if (m_activeSlot < 0 || m_status != PlaylistStatus::Playing) {
+    return;
+  }
+
   m_timer->start(kMonitorIntervalMs);
   syncPreloads();
 
   PlayerManager *activePlayer = m_slots[m_activeSlot].player;
   if (activePlayer && activePlayer->status() == PlayerStatus::Playing) {
     const qint64 pos = activePlayer->position();
-    m_model->setItemPosition(candidateRow, pos);
+    const int liveActiveRow = activeRow();
+    if (liveActiveRow >= 0) {
+      m_model->setItemPosition(liveActiveRow, pos);
+    }
     m_slots[m_activeSlot].lastUiPositionMs = pos;
     checkMixTrigger(pos);
   }

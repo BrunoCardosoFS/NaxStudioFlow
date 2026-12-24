@@ -87,7 +87,7 @@ struct AudioConfig {
 struct PlaylistConfig {
   static constexpr int kDefaultFutureBlocksCount = 4;
   static constexpr int kDefaultFinishedHistoryCount = 10;
-  static constexpr int kMinFutureBlocksCount = 1;
+  static constexpr int kMinFutureBlocksCount = 4;
   static constexpr int kMaxFutureBlocksCount = 24;
   static constexpr int kMinFinishedHistoryCount = 0;
   static constexpr int kMaxFinishedHistoryCount = 200;

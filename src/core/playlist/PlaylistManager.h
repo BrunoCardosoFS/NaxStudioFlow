@@ -71,6 +71,7 @@ signals:
   void statusChanged(PlaylistStatus status);
   void currentItemChanged(int row, const QUuid &uuid);
   void commandExecuted(int row, const QUuid &uuid, CommandType commandType);
+  void tailItemFinished(const QUuid &uuid);
   void blockChanged(int blockRow, const QString &blockTime,
                     const QString &blockTitle);
   void blockFinished(int blockRow);
@@ -126,8 +127,8 @@ private:
   QString resolveItemPath(const QString &path) const;
   int activeRow() const;
   int findSlotForItem(const QUuid &uuid, const QString &path) const;
-  void freeSlot(int slotIndex);
-  void unloadAllSlots();
+  void freeSlot(int slotIndex, bool emitTailFinished = true);
+  void unloadAllSlots(bool emitTailFinished = true);
   void finishPlaylist();
 
   void startPlaybackFromRow(int startRow, bool fadeOutOutgoing);
